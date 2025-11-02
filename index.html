@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Contribution Tracker</title>
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #eef4ff;
+    margin: 0;
+    padding: 18px;
+    box-sizing: border-box;
+}
+
+/* MAIN CARD */
+.container {
+    max-width: 650px;
+    margin: auto;
+    background: #fff;
+    padding: 20px;
+    border-radius: 15px;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+}
+
+/* HEADERS */
+h2, h3 {
+    text-align: center;
+    color: #0b4ebd;
+    margin-top: 0;
+}
+
+/* Buttons */
+button {
+    padding: 12px;
+    background: #1565c0;
+    color: white;
+    border: none;
+    border-radius: 50px;
+    font-size: 15px;
+    cursor: pointer;
+    font-weight: bold;
+}
+button:disabled { background: gray; }
+
+/* Inputs */
+input, select {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    border: 1px solid #bbb;
+    box-sizing: border-box;
+}
+
+/* MEMBER ROW */
+.member-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    width: 100%;
+}
+
+/* Name + Contribution Pill */
+.member-pill {
+    flex: 1;
+    background: #1565c0;
+    color: white;
+    padding: 14px 18px;
+    border-radius: 50px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 15px;
+    font-weight: bold;
+    align-items: center;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Status pill */
+.status-pill {
+    flex: 0 0 70px;
+    text-align: center;
+    padding: 10px 5px;
+    background: #e3ebff;
+    border-radius: 50px;
+    border: 1px solid #8aa6ff;
+    font-size: 12px;
+    font-weight: bold;
+    white-space: nowrap;
+}
+
+/* Paid badge */
+.paid {
+    background: #8b8b8b !important;
+    color: white !important;
+    pointer-events: none;
+}
+
+/* HISTORY CARD */
+.history-box {
+    margin-top: 15px;
+    background: #f8faff;
+    padding: 15px;
+    border-radius: 12px;
+}
+
+/* MODAL */
+.modal {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.4);
+    display: none;
+    justify-content: center;
+    align-items: center;
+}
+.modal-content {
+    background: white;
+    padding: 20px;
+    border-radius: 15px;
+    width: 92%;
+    max-width: 380px;
+    text-align: center;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<h2>Contribution Tracker</h2>
+
+<div style="display:flex; gap:10px; margin-bottom:15px;">
+    <button onclick="openLogin()">Admin Login</button>
+    <button onclick="toggleDarkMode()">Dark Mode</button>
+</div>
+
+<h3>Add Member</h3>
+<input id="nameInput" placeholder="Enter name">
+<button id="addBtn" onclick="addMember()">Add Member</button>
+
+<h3>Add Contribution</h3>
+<select id="contribName"></select>
+<input id="contribAmount" type="number" placeholder="Enter amount">
+<button id="saveContributionBtn" onclick="saveContribution()">Save Contribution</button>
+
+<h3>Members</h3>
+<div id="memberList"></div>
+
+<h3>Contribution History</h3>
+<div class="history-box">
+    <input id="historySearch" placeholder="Search name..." oninput="filterHistory()">
+    <div id="historyList"></div>
+</div>
+
+</div>
+
+<!-- Admin Login Modal -->
+<div class="modal" id="loginModal">
+  <div class="modal-content">
+    <h3>Admin Login</h3>
+    <input id="adminUser" placeholder="Username">
+    <input id="adminPass" type="password" placeholder="Password">
+    <button onclick="adminLogin()">Login</button>
+    <button style="background:#666;margin-top:5px" onclick="closeLogin()">Cancel</button>
+  </div>
+</div>
+
+<script>
+let members = JSON.parse(localStorage.getItem("members") || "[]");
+let history = JSON.parse(localStorage.getItem("history") || "[]");
+let admin = false;
+
+// Disable admin-only inputs initially
+window.onload = function(){
+    document.getElementById("nameInput").disabled = true;
+    document.getElementById("addBtn").disabled = true;
+    document.getElementById("saveContributionBtn").disabled = true;
+    renderMembers();
+    renderHistory();
+};
+
+function saveData(){
+    localStorage.setItem("members", JSON.stringify(members));
+    localStorage.setItem("history", JSON.stringify(history));
+}
+
+function renderMembers(){
+    let list = document.getElementById("memberList");
+    list.innerHTML = "";
+    
+    members.forEach((m)=>{
+        let isPaid = m.total >= 80;
+        let statusText = isPaid ? "Paid" : "INC";
+
+        list.innerHTML += `
+        <div class="member-row">
+            <div class="member-pill ${isPaid ? 'paid' : ''}">
+                <span><b>${m.name}</b></span>
+                <span>₱${m.total ?? 0}</span>
+            </div>
+            <div class="status-pill ${isPaid ? 'paid' : ''}">
+                ${statusText}
+            </div>
+        </div>`;
+    });
+
+    let sel = document.getElementById("contribName");
+    sel.innerHTML = "";
+    members.forEach(m=>{
+        sel.innerHTML += `<option>${m.name}</option>`;
+    });
+}
+
+function renderHistory(filter=""){
+    let box = document.getElementById("historyList");
+    box.innerHTML = "";
+    let filtered = history.filter(h => h.name.toLowerCase().includes(filter.toLowerCase()));
+
+    filtered.sort((a,b)=> new Date(b.timestamp) - new Date(a.timestamp));
+    
+    filtered.forEach(h=>{
+        box.innerHTML += `<p>${h.name} — ₱${h.amount}<br><small>${h.date} ${h.time}</small></p>`;
+    });
+
+    if(filtered.length === 0) box.innerHTML = "<em>No records...</em>";
+}
+
+function addMember(){
+    if(!admin){ alert("Admin only"); return; }
+    let name = document.getElementById("nameInput").value.trim();
+    if(!name) return alert("Enter name");
+
+    members.push({name, total:0});
+    saveData();
+    renderMembers();
+    document.getElementById("nameInput").value="";
+}
+
+function saveContribution(){
+    if(!admin){ alert("Admin only"); return; }
+    let name = document.getElementById("contribName").value;
+    let amt = Number(document.getElementById("contribAmount").value);
+    if(!amt) return alert("Enter amount");
+
+    let m = members.find(x=>x.name===name);
+    if(m.total >= 80) return alert("Already paid ₱80");
+
+    m.total += amt;
+
+    let now = new Date();
+    history.push({
+        name, amount:amt,
+        date: now.toLocaleDateString(),
+        time: now.toLocaleTimeString(),
+        timestamp: now
+    });
+
+    saveData();
+    renderMembers();
+    renderHistory();
+    document.getElementById("contribAmount").value="";
+}
+
+function filterHistory(){
+    renderHistory(document.getElementById("historySearch").value);
+}
+
+function openLogin(){ document.getElementById("loginModal").style.display="flex"; }
+function closeLogin(){ document.getElementById("loginModal").style.display="none"; }
+
+function adminLogin(){
+    let u = document.getElementById("adminUser").value.trim();
+    let p = document.getElementById("adminPass").value.trim();
+
+    if(u === "Mark Francisco" && p === "adminF2005"){
+        admin = true;
+        document.getElementById("nameInput").disabled = false;
+        document.getElementById("addBtn").disabled = false;
+        document.getElementById("saveContributionBtn").disabled = false;
+        closeLogin();
+        alert("Admin mode enabled");
+    } else {
+        alert("Wrong credentials");
+    }
+}
+
+function toggleDarkMode(){
+    if(document.body.style.background === "black"){
+        document.body.style.background = "#eef4ff";
+        document.body.style.color = "black";
+    } else {
+        document.body.style.background = "black";
+        document.body.style.color = "white";
+    }
+}
+</script>
+</body>
+</html>
